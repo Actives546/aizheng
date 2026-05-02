@@ -85,14 +85,23 @@ class Visualizer:
         # 设置刻度标签
         ax.tick_params(axis='both', labelsize=11)
         
-        # 添加解释文本
+        # 添加解释文本（将恶性视为正类，符合医学诊断关注点）
         tn, fp, fn, tp = confusion_matrix(y_true, y_pred).ravel()
+        # 重新映射：把恶性(0)视为正类，良性(1)视为负类
+        # 原始: TN=实际0预测0, FP=实际0预测1, FN=实际1预测0, TP=实际1预测1
+        # 新映射: TP=实际0预测0(正确识别恶性), FN=实际0预测1(漏诊恶性)
+        #         FP=实际1预测0(误诊恶性), TN=实际1预测1(正确识别良性)
+        tp_malignant = tn  # 实际恶性，预测恶性（真阳性）
+        fn_malignant = fp  # 实际恶性，预测良性（假阴性-漏诊）
+        fp_malignant = fn  # 实际良性，预测恶性（假阳性-误诊）
+        tn_malignant = tp  # 实际良性，预测良性（真阴性）
+        
         explanation = f"""
-混淆矩阵解释:
-- 真阴性 (TN): {tn} - 正确预测为恶性
-- 假阳性 (FP): {fp} - 错误预测为良性（误诊）
-- 假阴性 (FN): {fn} - 错误预测为恶性（漏诊，更严重）
-- 真阳性 (TP): {tp} - 正确预测为良性
+混淆矩阵解释（以识别恶性肿瘤为目标）:
+- 真阳性 (TP): {tp_malignant} - 正确识别为恶性 ✓
+- 假阴性 (FN): {fn_malignant} - 恶性被误诊为良性（漏诊，最危险！）⚠
+- 假阳性 (FP): {fp_malignant} - 良性被误诊为恶性（误诊）
+- 真阴性 (TN): {tn_malignant} - 正确识别为良性 ✓
 """
         print(explanation)
         
@@ -125,19 +134,25 @@ class Visualizer:
             matplotlib.figure.Figure: 图像对象
         """
         print("=" * 60)
-        print("绘制ROC曲线")
+        print("绘制ROC曲线（以识别恶性肿瘤为目标）")
         print("=" * 60)
         
-        # 计算ROC曲线
-        fpr, tpr, thresholds = roc_curve(y_true, y_pred_proba)
+        # 将恶性(0)视为正类，需要反转预测概率
+        # y_pred_proba是预测为1(良性)的概率，所以预测为0(恶性)的概率是1 - y_pred_proba
+        y_pred_proba_malignant = 1 - y_pred_proba
+        
+        # 计算ROC曲线，指定pos_label=0（恶性为正类）
+        fpr, tpr, thresholds = roc_curve(y_true, y_pred_proba_malignant, pos_label=0)
         roc_auc = auc(fpr, tpr)
         
         print(f"AUC值: {roc_auc:.4f}")
-        print(f"ROC曲线解释:")
-        print(f"- AUC = 1.0: 完美分类器")
-        print(f"- AUC = 0.8-0.9: 优秀分类器")
-        print(f"- AUC = 0.7-0.8: 良好分类器")
-        print(f"- AUC = 0.5: 随机分类器")
+        print(f"ROC曲线解释（以恶性为正类）:")
+        print(f"- AUC = 1.0: 完美识别恶性肿瘤")
+        print(f"- AUC = 0.8-0.9: 优秀的恶性肿瘤识别能力")
+        print(f"- AUC = 0.7-0.8: 良好的恶性肿瘤识别能力")
+        print(f"- AUC = 0.5: 随机猜测")
+        print(f"- TPR(真阳性率) = 正确识别的恶性 / 总恶性")
+        print(f"- FPR(假阳性率) = 误诊为恶性的良性 / 总良性")
         
         # 创建图形
         fig, ax = plt.subplots(figsize=self.figsize, dpi=self.dpi)
@@ -190,12 +205,20 @@ class Visualizer:
             matplotlib.figure.Figure: 图像对象
         """
         print("=" * 60)
-        print("绘制PR曲线")
+        print("绘制PR曲线（以识别恶性肿瘤为目标）")
         print("=" * 60)
         
-        # 计算PR曲线
-        precision, recall, thresholds = precision_recall_curve(y_true, y_pred_proba)
-        avg_precision = average_precision_score(y_true, y_pred_proba)
+        # 将恶性(0)视为正类，需要反转预测概率
+        # y_pred_proba是预测为1(良性)的概率，所以预测为0(恶性)的概率是1 - y_pred_proba
+        y_pred_proba_malignant = 1 - y_pred_proba
+        
+        # 计算PR曲线，以恶性(0)为正类
+        # 需要修改y_true：把0和1互换，这样precision_recall_curve会把原来的0视为正类
+        # 或者使用更直接的方式：反转标签
+        y_true_malignant = 1 - y_true  # 原来的0(恶性)变成1(正类)，原来的1(良性)变成0(负类)
+        
+        precision, recall, thresholds = precision_recall_curve(y_true_malignant, y_pred_proba_malignant)
+        avg_precision = average_precision_score(y_true_malignant, y_pred_proba_malignant)
         
         # 计算F1最大值
         f1_scores = 2 * (precision * recall) / (precision + recall + 1e-8)
@@ -205,9 +228,11 @@ class Visualizer:
         
         print(f"平均精确率 (AP): {avg_precision:.4f}")
         print(f"最佳F1分数: {best_f1:.4f} (阈值: {best_threshold:.4f})")
-        print(f"PR曲线解释:")
-        print(f"- 适用于不平衡数据集")
-        print(f"- 曲线越靠近右上角，模型性能越好")
+        print(f"PR曲线解释（以恶性为正类）:")
+        print(f"- 适用于不平衡数据集（恶性样本较少）")
+        print(f"- 精确率: 预测为恶性中实际为恶性的比例")
+        print(f"- 召回率: 实际为恶性中被正确识别的比例")
+        print(f"- 曲线越靠近右上角，模型识别恶性的能力越好")
         
         # 创建图形
         fig, ax = plt.subplots(figsize=self.figsize, dpi=self.dpi)
@@ -220,10 +245,10 @@ class Visualizer:
         ax.scatter(recall[best_idx], precision[best_idx], color='red', s=100, zorder=5,
                    label=f'最佳F1点 (F1={best_f1:.4f})')
         
-        # 绘制随机线（基于类别比例）
-        positive_ratio = np.sum(y_true) / len(y_true)
-        ax.axhline(y=positive_ratio, color='navy', lw=2, linestyle='--',
-                   label=f'随机分类器 (正类比例 = {positive_ratio:.2f})')
+        # 绘制随机线（基于恶性比例）
+        malignant_ratio = np.sum(y_true == 0) / len(y_true)  # 恶性样本比例
+        ax.axhline(y=malignant_ratio, color='navy', lw=2, linestyle='--',
+                   label=f'随机分类器 (恶性比例 = {malignant_ratio:.2f})')
         
         # 设置轴范围和标签
         ax.set_xlim([0.0, 1.0])
@@ -361,41 +386,49 @@ class Visualizer:
         """
         import os
         
-        if save_dir:
+        # 在开头判断save_dir是否为空，为空时跳过拼接路径直接传None
+        if save_dir is None or save_dir == '':
+            # save_dir为空，直接传None给各绘图函数
+            save_confusion = None
+            save_roc = None
+            save_pr = None
+            save_feature = None
+        else:
+            # save_dir不为空，创建目录并拼接路径
             os.makedirs(save_dir, exist_ok=True)
+            save_confusion = os.path.join(save_dir, 'confusion_matrix.png')
+            save_roc = os.path.join(save_dir, 'roc_curve.png')
+            save_pr = os.path.join(save_dir, 'pr_curve.png')
+            save_feature = os.path.join(save_dir, 'feature_importance.png')
         
         figures = {}
         
         # 1. 混淆矩阵热力图
-        save_path = os.path.join(save_dir, 'confusion_matrix.png') if save_dir else None
         figures['confusion_matrix'] = self.plot_confusion_matrix_heatmap(
             y_true, y_pred, class_names,
             title='混淆矩阵热力图 - 乳腺癌良恶性分类',
-            save_path=save_path
+            save_path=save_confusion
         )
         
         # 2. ROC曲线
-        save_path = os.path.join(save_dir, 'roc_curve.png') if save_dir else None
         figures['roc_curve'] = self.plot_roc_curve(
             y_true, y_pred_proba,
             title='ROC曲线 - 乳腺癌良恶性分类',
-            save_path=save_path
+            save_path=save_roc
         )
         
         # 3. PR曲线
-        save_path = os.path.join(save_dir, 'pr_curve.png') if save_dir else None
         figures['pr_curve'] = self.plot_pr_curve(
             y_true, y_pred_proba,
             title='PR曲线 - 乳腺癌良恶性分类',
-            save_path=save_path
+            save_path=save_pr
         )
         
         # 4. 特征重要性条形图
-        save_path = os.path.join(save_dir, 'feature_importance.png') if save_dir else None
         figures['feature_importance'] = self.plot_top_features_bar(
             feature_importance, top_n=top_n,
             title=f'特征重要性条形图 (前{top_n}个最重要特征)',
-            save_path=save_path
+            save_path=save_feature
         )
         
         return figures
