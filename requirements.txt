@@ -1,0 +1,13 @@
+# 乳腺癌良恶性分类模型依赖包
+# Breast Cancer Malignancy Classification Dependencies
+
+# 数据处理
+numpy>=1.21.0
+pandas>=1.3.0
+
+# 机器学习
+scikit-learn>=1.0.0
+
+# 可视化
+matplotlib>=3.4.0
+seaborn>=0.11.0
