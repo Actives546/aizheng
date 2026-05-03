@@ -8,10 +8,32 @@ from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import GridSearchCV, cross_val_score
 from sklearn.metrics import (
     accuracy_score, precision_score, recall_score, f1_score,
-    roc_auc_score, average_precision_score
+    roc_auc_score, average_precision_score, make_scorer
 )
 import warnings
 warnings.filterwarnings('ignore')
+
+
+def recall_malignant(y_true, y_pred):
+    """
+    自定义评分函数：计算恶性肿瘤（标签0）的召回率
+    用于网格搜索时优先选择漏诊最少的模型
+    
+    Args:
+        y_true: 真实标签（0=恶性，1=良性）
+        y_pred: 预测标签
+    
+    Returns:
+        float: 恶性肿瘤的召回率
+    """
+    # 恶性肿瘤为正类（标签0）
+    # 召回率 = TP / (TP + FN) = 正确识别的恶性 / 总恶性
+    # 实际上：对于标签0，召回率 = recall_score(y_true, y_pred, pos_label=0)
+    return recall_score(y_true, y_pred, pos_label=0)
+
+
+# 创建可用于GridSearchCV的评分器
+recall_malignant_scorer = make_scorer(recall_malignant, greater_is_better=True)
 
 
 class ModelTrainer:

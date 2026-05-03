@@ -9,7 +9,7 @@ warnings.filterwarnings('ignore')
 
 from data_loader import DataLoader
 from preprocessing import PreprocessingPipeline
-from model_trainer import TrainingPipeline
+from model_trainer import TrainingPipeline, recall_malignant_scorer
 from visualizer import VisualizationPipeline
 
 
@@ -20,7 +20,7 @@ class BreastCancerClassifier:
                  test_size=0.2, 
                  random_state=42,
                  cv_folds=5,
-                 scoring_metric='accuracy',
+                 scoring_metric='recall_malignant',
                  top_n_features=5):
         """
         初始化分类器
@@ -30,6 +30,11 @@ class BreastCancerClassifier:
             random_state (int): 随机种子
             cv_folds (int): 交叉验证折数
             scoring_metric (str): 网格搜索评分指标
+                - 'recall_malignant': 恶性肿瘤召回率（优先选择漏诊最少的模型，推荐）
+                - 'accuracy': 准确率
+                - 'recall': 良性召回率
+                - 'precision': 精确率
+                - 'f1': F1分数
             top_n_features (int): 显示前N个重要特征
         """
         self.test_size = test_size
@@ -101,7 +106,14 @@ class BreastCancerClassifier:
         
         print(f"参数网格: {param_grid}")
         print(f"交叉验证折数: {self.cv_folds}")
-        print(f"评分指标: {self.scoring_metric}")
+        
+        # 确定实际使用的评分指标
+        if self.scoring_metric == 'recall_malignant':
+            actual_scoring = recall_malignant_scorer
+            print(f"评分指标: 恶性肿瘤召回率 (recall_malignant) - 优先选择漏诊最少的模型")
+        else:
+            actual_scoring = self.scoring_metric
+            print(f"评分指标: {self.scoring_metric}")
         
         pipeline = TrainingPipeline(random_state=self.random_state)
         
@@ -113,7 +125,7 @@ class BreastCancerClassifier:
             feature_names=self.data_loader.feature_names,
             param_grid=param_grid,
             cv=self.cv_folds,
-            scoring=self.scoring_metric,
+            scoring=actual_scoring,
             top_n_features=self.top_n_features
         )
         
